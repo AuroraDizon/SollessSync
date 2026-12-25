@@ -1,0 +1,28 @@
+// node test.js path/to/solless-sync : the real server and sync.js together
+const fs=require('fs'),os=require('os'),path=require('path'),{spawn}=require('child_process');let bad=0;
+const Sync=new Function(fs.readFileSync(__dirname+'/words.js')+''+fs.readFileSync(__dirname+'/sync.js')+';return Sync')();
+const is=(n,a,b)=>{const g=JSON.stringify(a)===JSON.stringify(b);if(!g)bad++;console.log(g?'ok  ':'FAIL',n,g?'':JSON.stringify(a)+' wanted '+JSON.stringify(b))};
+const seen=[],net=async q=>{const r=await fetch(q.url,{method:q.method,headers:q.headers,body:q.body,signal:AbortSignal.timeout(q.timeout)});seen.push(JSON.stringify(q.headers)+Buffer.from(q.body??'').toString('latin1'));return{status:r.status,headers:Object.fromEntries(r.headers),bytes:new Uint8Array(await r.arrayBuffer())}};
+const T=s=>new TextEncoder().encode(s),S=b=>b&&Buffer.from(b)+'',why=async f=>{try{await f();return'none'}catch(e){return e.why||e.message}};
+const d=fs.mkdtempSync(path.join(os.tmpdir(),'ssync-'));let p;
+const up=()=>new Promise(r=>{p=spawn(process.argv[2],['-data',d,'-listen','127.0.0.1:47999']);p.stdout.once('data',()=>r());p.stderr.on('data',x=>console.log(''+x))}),down=()=>new Promise(r=>{p.once('exit',r);p.kill(9)});
+(async()=>{await up();const code=fs.readFileSync(d+'/server-code.txt')+'',words=Sync.newWords(),o={address:'127.0.0.1:47999',net};
+is('words',[Sync.wrongWord(words),Sync.wrongWord(words.toUpperCase().replace(/ /g,', ')),Sync.wrongWord('zzz '+words),Sync.wrongWord('able')],['','','zzz','8 words are needed']);
+const a=await Sync.open({...o,words}),b=await Sync.open({...o,words:' '+words.toUpperCase()});is('hello',(await a.hello()).app,'solless-sync');
+is('not there yet',await why(()=>a.check()),'words');is('wrong code',await why(()=>a.start('AAAA-BBBB-CCCC-DDDD')),'code');await a.start(code.toLowerCase());await b.check();await b.start(code);
+is('other words',await why(async()=>(await Sync.open({...o,words:Sync.newWords()})).check()),'words');
+is('new',await a.put('neptune/one',T('first'),0),{ok:true,rev:1});is('read by the other',S((await b.get('neptune/one')).bytes),'first');
+const r=await b.put('neptune/one',T('mine'),0);is('refused with what is there',[r.ok,r.rev,S(r.bytes)],[false,1,'first']);is('again',await b.put('neptune/one',T('both'),1),{ok:true,rev:2});
+const wait=a.changes(2,20),t=Date.now();setTimeout(()=>b.put('tempest/x',T('ink'),0),200);is('news at once',(await wait).items.map(i=>[i.path,i.rev,i.gone]),[['tempest/x',3,false]]);is('quick',Date.now()-t<1500,true);
+is('all',(await b.changes(0)).items.map(i=>i.path),['neptune/one','tempest/x']);
+is('stale removal refused',(await a.remove('neptune/one',1)).ok,false);is('removed',await a.remove('neptune/one',2),{ok:true,rev:4});is('nothing there',await b.get('neptune/one'),null);is('removal of something changed',await b.put('neptune/one',T('late'),2).then(x=>[x.ok,x.bytes]),[false,null]);
+await down();is('offline',await why(()=>a.changes(4)),'offline');fs.appendFileSync(d+`/spaces/${a.id}/changes.jsonl`,'{"n":"cut sho');await up();
+is('removals still told, after a crash too',(await b.changes(0)).items.map(i=>[i.path,i.gone]),[['tempest/x',false],['neptune/one',true]]);is('new again',(await a.put('neptune/one',T('back'),0)).rev,5);
+const now=Date.now;Date.now=()=>now()+36e5;const c=await Sync.open({...o,words});is('clock an hour off',S((await c.get('tempest/x')).bytes),'ink');Date.now=now;
+const big=require('crypto').randomBytes(3e7);await a.put('tempest/big',big,0);is('30 MB',Buffer.from((await b.get('tempest/big')).bytes).equals(big),true);
+const many=await Promise.all([...Array(40)].map((_,i)=>a.put('tempest/m'+i,T(''+i),0)));is('many at once',new Set(many.map(x=>x.rev)).size,40);
+const race=await Promise.all([a,b,a,b].map((s,i)=>s.put('tempest/race',T('r'+i),0)));is('one wins',race.filter(x=>x.ok).length,1);
+const words2=Sync.newWords(),e=await Sync.open({...o,words:words2});await e.start(code);is('own space',(await e.changes(0)).items,[]);
+const all=[];const walk=x=>{for(const f of fs.readdirSync(x)){const y=x+'/'+f;fs.statSync(y).isDirectory()?walk(y):all.push(fs.readFileSync(y).toString('latin1'))}};walk(d);const text=all.join('')+seen.join('');
+is('server and wire see nothing',[words,'neptune','tempest','first'].filter(w=>text.includes(w)),[]);is('odd addresses',(await Promise.all(['/v1/../x','/v1/'+a.id+'/changes','/v1/'+a.id+'/i/../../key'].map(u=>fetch('http://127.0.0.1:47999'+u)))).map(x=>x.status),[404,403,404]);
+await down();console.log(bad?bad+' failed':'all passed');process.exit(bad?1:0)})();

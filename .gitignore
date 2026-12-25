@@ -1,0 +1,7 @@
+# Made by building
+*.exe
+/solless-sync
+/sollesssync
+
+# What a test server keeps
+server-code.txt
