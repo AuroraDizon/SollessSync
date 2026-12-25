@@ -7,6 +7,8 @@ import (
 	"os/exec"
 	"os/user"
 	"runtime"
+
+	"sollesssync/synchome"
 )
 
 const (
@@ -93,12 +95,12 @@ func install() {
 	run("systemctl", "restart", "solless-sync")
 	run("sleep", "1")
 	run("systemctl", "is-active", "--quiet", "solless-sync")
-	s, err := openServer(serviceData)
+	s, err := synchome.Open(serviceData)
 	if err != nil {
 		stop(err)
 	}
 	fmt.Println("It's running, and starts by itself after a restart.")
-	hello(s.code, ":47931")
+	hello(s.Code, ":47931")
 }
 
 func remove() {

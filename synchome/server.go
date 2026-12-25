@@ -1,4 +1,9 @@
-package main
+// Package synchome is the home server of Solless Sync. The program Solless Sync runs it by itself;
+// Tempest and Neptune carry the same package, so an ordinary Windows PC can do the job (home.go).
+//
+// The server holds only locked boxes: everything is encrypted on the devices, and the words that open
+// it never reach it. It numbers every change, so a device can ask for what's new.
+package synchome
 
 import (
 	"bufio"
@@ -53,12 +58,14 @@ type Space struct {
 }
 
 type Server struct {
-	dir, code string
+	dir, Code string
+	home      bool // run by Tempest or Neptune, not by hand
 	mu        sync.Mutex
 	spaces    map[string]*Space
 }
 
-func openServer(dir string) (*Server, error) {
+// Open reads the folder everything is kept in, and makes it the first time.
+func Open(dir string) (*Server, error) {
 	if err := os.MkdirAll(filepath.Join(dir, "spaces"), 0o700); err != nil {
 		return nil, err
 	}
@@ -71,7 +78,7 @@ func openServer(dir string) (*Server, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Server{dir: dir, code: strings.TrimSpace(string(b)), spaces: map[string]*Space{}}, nil
+	return &Server{dir: dir, Code: strings.TrimSpace(string(b)), spaces: map[string]*Space{}}, nil
 }
 
 func (s *Server) space(id string) (*Space, error) {
@@ -209,7 +216,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("X-Time", strconv.FormatInt(time.Now().UnixMilli(), 10))
 	if r.URL.Path == "/hello" {
-		say(w, 200, map[string]any{"app": "solless-sync", "v": 1, "version": version, "time": time.Now().UnixMilli()})
+		say(w, 200, map[string]any{"app": "solless-sync", "v": 1, "version": Version, "id": codeID(s.Code), "home": s.home, "time": time.Now().UnixMilli()})
 		return
 	}
 	if r.URL.Path == "/" {
@@ -247,6 +254,8 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		no(w, 403, "time")
 		return
 	}
+	// shows the device that this is a server that knows its key, not something pretending to be
+	w.Header().Set("X-Proof", hex.EncodeToString(mac(p.key, "proof", r.Header.Get("X-Sign"))))
 	switch {
 	case parts[2] == "changes" && len(parts) == 3 && r.Method == "GET":
 		p.changes(w, r)
@@ -265,7 +274,7 @@ func (s *Server) open(w http.ResponseWriter, r *http.Request, id string) {
 		return
 	}
 	raw, _ := base64.StdEncoding.DecodeString(string(b))
-	k := sha256.Sum256([]byte("solless-sync code\n" + strings.ReplaceAll(s.code, "-", "")))
+	k := sha256.Sum256([]byte("solless-sync code\n" + strings.ReplaceAll(s.Code, "-", "")))
 	c, _ := aes.NewCipher(k[:])
 	g, _ := cipher.NewGCM(c)
 	var key []byte
