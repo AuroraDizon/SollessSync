@@ -22,8 +22,10 @@ func main() {
 	}
 	dir := flag.String("data", def, "folder to keep everything in")
 	addr := flag.String("listen", ":47931", "where to listen")
+	lib := flag.String("library", os.Getenv("SOLLESS_LIBRARY"), "folder of PDFs to show in Neptune (it's only read)")
+	keep := flag.String("backup", os.Getenv("SOLLESS_BACKUP"), "folder for backups, best on another disk (default: beside the rest)")
 	flag.Usage = func() {
-		fmt.Fprintf(os.Stderr, "Solless Sync %s\n\n  solless-sync                 run it\n  sudo ./solless-sync install  (Linux) keep it running, also after a restart\n  sudo solless-sync code       show the address and the server code again\n  sudo solless-sync remove     stop it and take it off; what it keeps stays\n\nOptions:\n", synchome.Version)
+		fmt.Fprintf(os.Stderr, "Solless Sync %s\n\n  solless-sync                 run it\n  sudo ./solless-sync install  (Linux) keep it running, also after a restart\n  sudo solless-sync code       show the address and the server code again\n  sudo solless-sync remove     stop it and take it off; what it keeps stays\n\n  sudo solless-sync library FOLDER   (Linux) show the PDFs in this folder; \"off\" stops that\n  sudo solless-sync backup FOLDER    (Linux) keep backups there, best on another disk\n  sudo solless-sync status           the last backup, and the library\n  sudo solless-sync restore          go back to a backup\n\nOptions:\n", synchome.Version)
 		flag.PrintDefaults()
 	}
 	flag.Parse()
@@ -45,6 +47,19 @@ func main() {
 		}
 		hello(s.Code, *addr)
 		return
+	case "library", "backup":
+		if flag.NArg() != 2 {
+			flag.Usage()
+			os.Exit(2)
+		}
+		give(flag.Arg(0), flag.Arg(1))
+		return
+	case "status":
+		status(*dir)
+		return
+	case "restore":
+		restore(*dir, flag.Arg(1))
+		return
 	default:
 		flag.Usage()
 		os.Exit(2)
@@ -53,6 +68,7 @@ func main() {
 	if err != nil {
 		stop(err)
 	}
+	s.Library, s.Backup = *lib, *keep
 	ln, err := net.Listen("tcp", *addr)
 	if err != nil {
 		stop(fmt.Errorf("it couldn't start, maybe because it's already running: %w", err))

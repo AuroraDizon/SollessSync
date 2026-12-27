@@ -12,4 +12,16 @@ On your first device, choose sync in Neptune or Tempest and type the address and
 
 Neptune and Tempest for Windows also have this built in, as "Use this PC to sync my devices". You only need this program for a computer that has neither, such as a Linux home server.
 
+## Backups
+
+It keeps backups by itself: every hour that something changed, for a day; one a day for a month; one a month after that. They start out beside the rest, on the same disk. To put them on another disk (Linux): `sudo solless-sync backup /srv/backup`.
+
+`sudo solless-sync status` shows the last one. `sudo solless-sync restore` lists the moments you can go back to. Going back brings every novel and notebook back on every device, leaves what was made since, and first makes a backup of things as they are.
+
+## A library of PDFs
+
+`sudo solless-sync library /srv/pdfs` shows the PDFs and pictures in that folder in Neptune, to read beside your writing, and in Tempest. What's there is only read, never changed. Tempest can add new files, which go into a folder of their own, "Added from my devices". The first set of secret words that opens the library owns it; other people who sync through the same server don't see it. Unlike your novels and notebooks, these files aren't locked on the server. They are locked on the way to your devices.
+
+On Windows, or when you run it yourself: `solless-sync -library FOLDER -backup FOLDER`.
+
 To build it yourself, see [BUILDING.md](BUILDING.md). The word list's license is in [js/words-LICENSE.txt](js/words-LICENSE.txt).
