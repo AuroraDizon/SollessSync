@@ -3,6 +3,8 @@
 //	go run ./tools/publish -newkey update.key                    (once: makes a key, prints its public half)
 //	go run ./tools/publish -key update.key -app tempest -version 1.7.0 -to 192.168.1.20 -exe Tempest.exe -apk Tempest.apk
 //
+// With -out DIR it also writes update.json, which goes with Tempest.exe and Tempest-1.7.0.apk into the release on GitHub.
+//
 // The public half belongs in synchome/apps.go. Keep the key private and out of git: whoever has it can sign updates.
 package main
 
@@ -19,6 +21,7 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -32,6 +35,7 @@ func main() {
 	version := flag.String("version", "", "like 1.7.0")
 	to := flag.String("to", "", "the home server's address")
 	exe := flag.String("exe", "", "the Windows program")
+	out := flag.String("out", "", "write update.json here, for a release on GitHub")
 	apk := flag.String("apk", "", "the Android app")
 	flag.Parse()
 	if *newKey != "" {
@@ -69,10 +73,21 @@ func main() {
 		h := sha256.Sum256(b)
 		files[n], sums[n] = b, hex.EncodeToString(h[:])
 	}
-	if *app == "" || *version == "" || *to == "" || len(files) == 0 {
-		stop("give -app, -version, -to, and -exe or -apk")
+	if *app == "" || *version == "" || *to == "" && *out == "" || len(files) == 0 {
+		stop("give -app, -version, -to or -out, and -exe or -apk")
 	}
 	list, _ := json.Marshal(synchome.List{App: *app, Version: *version, Files: sums})
+	lb, sb := base64.StdEncoding.EncodeToString(list), base64.StdEncoding.EncodeToString(ed25519.Sign(priv, list))
+	if *out != "" {
+		b, _ := json.Marshal(map[string]string{"list": lb, "sig": sb})
+		if err := os.WriteFile(filepath.Join(*out, "update.json"), b, 0o644); err != nil {
+			stop("%v", err)
+		}
+		fmt.Println("update.json is made")
+	}
+	if *to == "" {
+		return
+	}
 	at := strings.TrimRight(*to, "/")
 	if !strings.Contains(at, "://") {
 		if !strings.Contains(at, ":") {
@@ -85,8 +100,8 @@ func main() {
 		if err != nil {
 			stop("%v", err)
 		}
-		q.Header.Set("X-List", base64.StdEncoding.EncodeToString(list))
-		q.Header.Set("X-Sig", base64.StdEncoding.EncodeToString(ed25519.Sign(priv, list)))
+		q.Header.Set("X-List", lb)
+		q.Header.Set("X-Sig", sb)
 		r, err := (&http.Client{Timeout: 10 * time.Minute}).Do(q)
 		if err != nil {
 			stop("%v", err)
