@@ -294,6 +294,9 @@ func (s *Server) keepAll(now time.Time) error {
 		return err
 	}
 	err := each(filepath.Join(s.dir, "spaces"), func(id string) error {
+		if isShare(filepath.Join(s.dir, "spaces", id)) {
+			return nil
+		}
 		p, err := s.space(id)
 		if err != nil {
 			return err

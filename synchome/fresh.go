@@ -112,7 +112,7 @@ func (f *Fresh) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 var GitHub = "https://github.com/AuroraDizon"
 
 // repo is the app's name there, and the name of its files.
-var repo = map[string]string{"tempest": "Tempest", "neptune": "Neptune"}
+var repo = map[string]string{"tempest": "Tempest", "neptune": "Neptune", "plutonia": "Plutonia"}
 
 // offer is a version somebody has, and where its program is.
 type offer struct {

@@ -18,7 +18,7 @@ const (
 )
 
 const unit = `[Unit]
-Description=Solless Sync, keeps Tempest and Neptune the same on every device
+Description=Gravity, keeps Tempest and Neptune the same on every device
 After=network.target
 
 [Service]
@@ -109,5 +109,5 @@ func remove() {
 	os.Remove(service)
 	os.Remove(program)
 	run("systemctl", "daemon-reload")
-	fmt.Println("Solless Sync is off this computer. What it kept is still in", serviceData)
+	fmt.Println("Gravity is off this computer. What it kept is still in", serviceData)
 }

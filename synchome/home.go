@@ -33,7 +33,7 @@ import (
 )
 
 // Version goes up with every change to this package: a newer app then replaces the running copy.
-const Version = "1.3.1"
+const Version = "1.4.0"
 
 const flagName = "-sync-home"
 
@@ -49,7 +49,7 @@ type wish struct {
 	Version string `json:"version"`
 }
 
-// NewHome: the same folder as the program Solless Sync uses on Windows, so one can take over from the
+// NewHome: the same folder as the program Gravity uses on Windows, so one can take over from the
 // other. SOLLESS_SYNC_DIR and SOLLESS_SYNC_LISTEN are for tests.
 func NewHome() *Home {
 	h := &Home{dir: os.Getenv("SOLLESS_SYNC_DIR"), listen: os.Getenv("SOLLESS_SYNC_LISTEN")}
@@ -124,7 +124,7 @@ func Run() {
 	go func() {
 		for twins := 0; ; {
 			ln, err := net.Listen("tcp", h.listen)
-			if err != nil { // somebody's there: an older one that's about to stop, or Solless Sync itself. Wait for a turn
+			if err != nil { // somebody's there: an older one that's about to stop, or Gravity itself. Wait for a turn
 				if v, ok := h.hello(); ok && v.Home && v.ID == h.id() && v.Version == Version {
 					if twins++; twins > 3 { // the very same as this one, and it's staying
 						os.Exit(0)
@@ -176,7 +176,7 @@ func (h *Home) id() string {
 type Status struct {
 	On      bool     `json:"on"`
 	Running bool     `json:"running"` // it answers, and it's this one
-	Other   bool     `json:"other"`   // something else has its place: another account's, or an older Solless Sync
+	Other   bool     `json:"other"`   // something else has its place: another account's, or an older Gravity
 	Used    bool     `json:"used"`    // devices have been set up with it before
 	Address string   `json:"address"` // for this PC itself
 	Code    string   `json:"code"`

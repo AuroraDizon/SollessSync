@@ -1,4 +1,4 @@
-# Building Solless Sync
+# Building Gravity
 
 It needs only Go:
 

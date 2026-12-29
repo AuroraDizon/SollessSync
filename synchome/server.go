@@ -1,4 +1,4 @@
-// Package synchome is the home server of Solless Sync. The program Solless Sync runs it by itself;
+// Package synchome is the home server of Gravity. The program Gravity runs it by itself;
 // Tempest and Neptune carry the same package, so an ordinary Windows PC can do the job (home.go).
 //
 // The server holds only locked boxes: everything is encrypted on the devices, and the words that open
@@ -50,6 +50,7 @@ type Item struct {
 type Space struct {
 	dir   string
 	key   []byte
+	write []byte // set for a share (friends.go): then changes need this key, and key only reads
 	mu    sync.Mutex
 	items map[string]Item
 	seq   int64
@@ -69,6 +70,9 @@ type Server struct {
 	lib     library
 	stateMu sync.Mutex
 	state   State
+
+	friendsMu sync.Mutex
+	codes     map[string]string // friend code -> space (friends.go)
 }
 
 // Open reads the folder everything is kept in, and makes it the first time.
@@ -108,6 +112,12 @@ func (s *Server) space(id string) (*Space, error) {
 
 func openSpace(dir string, key []byte) (*Space, error) {
 	p := &Space{dir: dir, key: key, items: map[string]Item{}, more: make(chan struct{})}
+	if isShare(dir) {
+		var err error
+		if p.write, err = os.ReadFile(filepath.Join(dir, "write")); err != nil {
+			return nil, err
+		}
+	}
 	name := filepath.Join(dir, "changes.jsonl")
 	b, err := os.ReadFile(name)
 	if err != nil && !os.IsNotExist(err) {
@@ -228,7 +238,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	if r.URL.Path == "/" {
 		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
-		io.WriteString(w, "Solless Sync is running. Type this address under Sync in Tempest or Neptune.\n")
+		io.WriteString(w, "Gravity is running. Type this address under Sync in Tempest, Neptune or Plutonia.\n")
 		return
 	}
 	parts := strings.Split(strings.TrimPrefix(r.URL.Path, "/"), "/")
@@ -255,7 +265,11 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	hash, base, meta, at := r.Header.Get("X-Hash"), r.Header.Get("X-Base"), r.Header.Get("X-Meta"), r.Header.Get("X-Time")
-	want := mac(p.key, r.Method, r.URL.RequestURI(), at, base, meta, hash)
+	key := p.key
+	if p.write != nil && r.Method != "GET" {
+		key = p.write
+	}
+	want := mac(key, r.Method, r.URL.RequestURI(), at, base, meta, hash)
 	got, _ := hex.DecodeString(r.Header.Get("X-Sign"))
 	if !hmac.Equal(want, got) {
 		no(w, 403, "sign")
@@ -266,12 +280,16 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// shows the device that this is a server that knows its key, not something pretending to be
-	w.Header().Set("X-Proof", hex.EncodeToString(mac(p.key, "proof", r.Header.Get("X-Sign"))))
+	w.Header().Set("X-Proof", hex.EncodeToString(mac(key, "proof", r.Header.Get("X-Sign"))))
 	switch {
 	case parts[2] == "changes" && len(parts) == 3 && r.Method == "GET":
 		p.changes(w, r)
 	case parts[2] == "i" && len(parts) == 4 && goodName.MatchString(parts[3]):
 		p.item(w, r, parts[3], hash, base, meta)
+	case p.write != nil: // a share holds things to read, and nothing else goes through it
+		no(w, 404, "Nothing here.")
+	case parts[2] == "friends":
+		s.serveFriends(w, r, p, id, parts[3:], hash)
 	case parts[2] == "lib" && (r.Method == "GET" || r.Method == "PUT" && len(parts) == 5 && parts[3] == "add"):
 		s.serveLibrary(w, r, p, id, parts[3:])
 	case parts[2] == "backup" && len(parts) == 3 && r.Method == "GET":

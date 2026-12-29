@@ -2,7 +2,7 @@
 
 package synchome
 
-// On Linux the program Solless Sync does this. These are only so the switch can be tested there.
+// On Linux the program Gravity does this. These are only so the switch can be tested there.
 
 import (
 	"os"

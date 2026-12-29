@@ -1,4 +1,4 @@
-// Solless Sync: a small home server that keeps Tempest and Neptune the same on every device.
+// Gravity: a small home server that keeps Tempest and Neptune the same on every device.
 // It holds only locked boxes: everything is encrypted on the devices, and the words that open it
 // never reach this program. It numbers every change, so a device can ask for what's new.
 package main
@@ -25,7 +25,7 @@ func main() {
 	lib := flag.String("library", os.Getenv("SOLLESS_LIBRARY"), "folder of PDFs to show in Neptune (it's only read)")
 	keep := flag.String("backup", os.Getenv("SOLLESS_BACKUP"), "folder for backups, best on another disk (default: beside the rest)")
 	flag.Usage = func() {
-		fmt.Fprintf(os.Stderr, "Solless Sync %s\n\n  solless-sync                 run it\n  sudo ./solless-sync install  (Linux) keep it running, also after a restart\n  sudo solless-sync code       show the address and the server code again\n  sudo solless-sync remove     stop it and take it off; what it keeps stays\n\n  sudo solless-sync library FOLDER   (Linux) show the PDFs in this folder; \"off\" stops that\n  sudo solless-sync backup FOLDER    (Linux) keep backups there, best on another disk\n  sudo solless-sync status           the last backup, and the library\n  sudo solless-sync restore          go back to a backup\n\nOptions:\n", synchome.Version)
+		fmt.Fprintf(os.Stderr, "Gravity %s\n\n  solless-sync                 run it\n  sudo ./solless-sync install  (Linux) keep it running, also after a restart\n  sudo solless-sync code       show the address and the server code again\n  sudo solless-sync remove     stop it and take it off; what it keeps stays\n\n  sudo solless-sync library FOLDER   (Linux) show the PDFs in this folder; \"off\" stops that\n  sudo solless-sync backup FOLDER    (Linux) keep backups there, best on another disk\n  sudo solless-sync status           the last backup, and the library\n  sudo solless-sync restore          go back to a backup\n\nOptions:\n", synchome.Version)
 		flag.PrintDefaults()
 	}
 	flag.Parse()
@@ -84,7 +84,7 @@ func isSet(name string) (ok bool) {
 }
 
 func stop(err error) {
-	fmt.Fprintln(os.Stderr, "Solless Sync stopped:", err)
+	fmt.Fprintln(os.Stderr, "Gravity stopped:", err)
 	if runtime.GOOS == "windows" {
 		fmt.Fprintln(os.Stderr, "Press Enter to close.")
 		fmt.Scanln()
@@ -94,7 +94,7 @@ func stop(err error) {
 
 func hello(code, addr string) {
 	_, port, _ := net.SplitHostPort(addr)
-	fmt.Printf("\nSolless Sync %s\n\nIn Tempest or Neptune, choose Sync and type:\n\n", synchome.Version)
+	fmt.Printf("\nGravity %s\n\nIn Tempest or Neptune, choose Sync and type:\n\n", synchome.Version)
 	for _, ip := range synchome.Addresses() {
 		note := ""
 		if synchome.Tailscale(ip) {

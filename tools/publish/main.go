@@ -31,7 +31,7 @@ import (
 func main() {
 	newKey := flag.String("newkey", "", "make a new key in this file")
 	key := flag.String("key", "update.key", "the private key file")
-	app := flag.String("app", "", "tempest or neptune")
+	app := flag.String("app", "", "tempest, neptune or plutonia")
 	version := flag.String("version", "", "like 1.7.0")
 	to := flag.String("to", "", "the home server's address")
 	exe := flag.String("exe", "", "the Windows program")

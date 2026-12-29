@@ -1,4 +1,4 @@
-# Solless Sync
+# Gravity
 
 Keeps [Neptune](https://github.com/AuroraDizon/Neptune) and [Tempest](https://github.com/AuroraDizon/Tempest) the same on all your devices, through a computer at home that stays on. Made by Solless.
 

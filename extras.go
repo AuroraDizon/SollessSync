@@ -119,7 +119,7 @@ func give(kind, dir string) {
 		fmt.Println("The library is", dir)
 		out, err := exec.Command("runuser", "-u", account, "-G", groupName(dir), "--", "find", dir, "!", "-readable").CombinedOutput()
 		if err != nil || len(out) > 0 {
-			fmt.Printf("\nSome of it can't be read by Solless Sync. To let it read (and never change) everything there:\n\n  sudo setfacl -R -m u:%s:rX -m d:u:%s:rX \"%s\"\n", account, account, dir)
+			fmt.Printf("\nSome of it can't be read by Gravity. To let it read (and never change) everything there:\n\n  sudo setfacl -R -m u:%s:rX -m d:u:%s:rX \"%s\"\n", account, account, dir)
 		}
 		return
 	}

@@ -1,4 +1,4 @@
-// Solless Sync, the devices' side: shared by Tempest and Neptune.
+// Gravity, the devices' side: shared by Tempest and Neptune.
 // Eight secret words make every key. The server only ever sees locked boxes with meaningless names.
 //
 //   const s=await Sync.open({address:'192.168.1.20',words:'...',net});   // keys only; asks nothing yet
@@ -14,6 +14,8 @@
 //   await s.piece(file,at,n)       n bytes of one, from at (at most 4 MB); null when it has changed or gone
 //   await s.add(blob,{name,folder},tell)  puts a new file in the library; {p,had}: where it is, and whether it was there already.
 //                                  It never replaces one. tell(0..1) says how far it is
+//   Shares (synchome/friends.go; friends.js does the whole of it): open({address,net,share:{owner}}) or {read}, the
+//                                  secrets of one share, in place of the words. put() may carry a tag, which changes() gives back
 //   await s.backup()               {at,bad,apart}: the server's last backup; null when it's too old for that
 //   await s.seek(addresses,find)   nothing answers any more? Tries these addresses, then those that find() sees on the
 //                                  home network; true when one is the right server: s.address is then the new one
@@ -38,21 +40,26 @@ const Sync=(()=>{
   const newWords=()=>[...crypto.getRandomValues(new Uint16Array(8))].map(n=>SECRET_WORDS[n%2048]).join(' ');
   // the first word that isn't on the list, or that something's missing; '' when they could be right
   const wrongWord=w=>{const l=tidy(w).split(' ');const b=l.find(x=>!SECRET_WORDS.includes(x));return b||(l.length!==8?'8 words are needed':'')};
-  async function keys(words){
-    const seed=await C.deriveBits({name:'PBKDF2',hash:'SHA-256',iterations:600000,salt:te.encode('solless-sync words 1')},await C.importKey('raw',te.encode(tidy(words)),'PBKDF2',false,['deriveBits']),256);
+  const seedOf=async words=>C.deriveBits({name:'PBKDF2',hash:'SHA-256',iterations:600000,salt:te.encode('solless-sync words 1')},await C.importKey('raw',te.encode(tidy(words)),'PBKDF2',false,['deriveBits']),256);
+  const derive=async(raw,info)=>new Uint8Array(await C.deriveBits({name:'HKDF',hash:'SHA-256',salt:new Uint8Array(32),info:te.encode('solless-sync '+info)},await C.importKey('raw',raw,'HKDF',false,['deriveBits']),256));
+  const readOf=owner=>derive(un64(owner),'share read').then(b64);
+  // a share's owner has one secret; the friend gets another that is made from it, and can't be turned back
+  async function shareKeys({owner,read}){const r=un64(read||await readOf(owner)),k=await keysOf(r);if(owner){k.rawWrite=await derive(un64(owner),'share write');k.write=await hmacKey(k.rawWrite,['sign'])}return k}
+  const keys=async words=>keysOf(await seedOf(words));
+  async function keysOf(seed){
     const k=await C.importKey('raw',seed,'HKDF',false,['deriveBits']),part=async(info,n)=>new Uint8Array(await C.deriveBits({name:'HKDF',hash:'SHA-256',salt:new Uint8Array(32),info:te.encode('solless-sync '+info)},k,n));
     const raw=await part('sign',256);
     const lib=await C.importKey('raw',await C.sign('HMAC',await hmacKey(raw,['sign']),te.encode('library')),'AES-GCM',false,['encrypt','decrypt']);
     return{lib,id:hex(await part('space',128)),raw,sign:await hmacKey(raw,['sign']),name:await hmacKey(await part('name',256),['sign']),box:await C.importKey('raw',await part('box',256),'AES-GCM',false,['encrypt','decrypt'])};
   }
-  async function open({address,words,net}){
-    let at=site(address);const k=await keys(words),names=new Map();let off=0; // off: how far this device's clock is from the server's
+  async function open({address,words,net,share}){
+    let at=site(address);const k=share?await shareKeys(share):await keys(words),names=new Map();let off=0; // off: how far this device's clock is from the server's
     const nameOf=async p=>{if(!names.has(p))names.set(p,hex(await C.sign('HMAC',k.name,te.encode(p))).slice(0,32));return names.get(p)};
     const reach=async q=>{try{return await net(q)}catch(e){throw oops('offline',e.message)}};
     async function ask(method,path,{base='',meta='',body=null,timeout=15000}={}){
       const hash=body?hex(await C.digest('SHA-256',body)):'';
       for(let i=0;;i++){
-        const t=String(Date.now()+off),url=`/v1/${k.id}/${path}`,sign=hex(await C.sign('HMAC',k.sign,te.encode([method,url,t,base,meta,hash].join('\n'))));
+        const t=String(Date.now()+off),url=`/v1/${k.id}/${path}`,sign=hex(await C.sign('HMAC',method!=='GET'&&k.write||k.sign,te.encode([method,url,t,base,meta,hash].join('\n'))));
         const headers={'X-Time':t,'X-Sign':sign};if(base!=='')headers['X-Base']=String(base);if(meta)headers['X-Meta']=meta;if(hash)headers['X-Hash']=hash;
         const r=await reach({method,url:at+url,headers,body,timeout});
         if(r.status===200)return{...r,sign};
@@ -78,10 +85,10 @@ const Sync=(()=>{
         const r=await reach({method:'POST',url:`${at}/v1/${k.id}/open`,headers:{},body:te.encode(b64(await lock(g,k.raw,k.id))),timeout:15000});if(r.status!==200)throw oops(r.status===403?'code':'server')},
       async check(){await ask('GET','changes?since=0')},
       async changes(since=0,wait=0){const r=json(await ask('GET',`changes?since=${since}&wait=${wait}`,{timeout:(wait+15)*1000})),items=[];
-        for(const i of r.items)try{const {p}=JSON.parse(td.decode(await unlock(k.box,un64(i.m),i.n+' name')));names.set(p,i.n);items.push({path:p,rev:i.rev,gone:!!i.gone,size:i.size})}catch{} // not made by these words
+        for(const i of r.items)try{const {p,t}=JSON.parse(td.decode(await unlock(k.box,un64(i.m),i.n+' name')));names.set(p,i.n);items.push({path:p,rev:i.rev,gone:!!i.gone,size:i.size,...(t===undefined?{}:{tag:t})})}catch{} // not made by these words
         return{since:r.seq,restarted:r.from<since,items}},
       async get(path){const n=await nameOf(path),r=await ask('GET','i/'+n,{timeout:120000});if(r.gone)return null;return{bytes:await unlock(k.box,r.bytes,n),rev:+r.headers['x-rev']}},
-      async put(path,bytes,rev){const n=await nameOf(path),r=await ask('PUT','i/'+n,{base:rev,meta:b64(await lock(k.box,te.encode(JSON.stringify({p:path})),n+' name')),body:await lock(k.box,bytes,n),timeout:300000});return r.changed?now(path):{ok:true,rev:json(r).rev}},
+      async put(path,bytes,rev,tag){const n=await nameOf(path),r=await ask('PUT','i/'+n,{base:rev,meta:b64(await lock(k.box,te.encode(JSON.stringify({p:path,t:tag})),n+' name')),body:await lock(k.box,bytes,n),timeout:300000});return r.changed?now(path):{ok:true,rev:json(r).rev}},
       async library(){let r;try{r=await ask('GET','lib',{timeout:60000})}catch(e){if(e.message==='no library'||e.message==='Nothing here.')return null;throw e}return JSON.parse(td.decode(await unlock(k.lib,r.bytes,r.sign)))},
       async piece(f,at,n){const r=await ask('GET',`lib/${f.i}?v=${f.v}&at=${at}&n=${n}`,{timeout:60000});return r.gone||r.changed?null:unlock(k.lib,r.bytes,r.sign)},
       async add(blob,{name,folder=''},tell=()=>{}){
@@ -89,11 +96,21 @@ const Sync=(()=>{
         const send=async(q,b,timeout)=>{const at=`lib/add/${id}?${q}`;for(let i=0;;i++)try{return await ask('PUT',at,{body:await lock(k.lib,b,at),timeout})}catch(e){if(e.why!=='offline'||i>4)throw e;await new Promise(r=>setTimeout(r,500*2**i))}};
         for(let at=0;at<blob.size;at+=MAX){await send('at='+at,new Uint8Array(await blob.slice(at,at+MAX).arrayBuffer()),120000);tell(Math.min(1,(at+MAX)/blob.size))}
         const r=await send('done='+blob.size,te.encode(JSON.stringify({name,folder})),600000);return JSON.parse(td.decode(await unlock(k.lib,r.bytes,r.sign)))},
+      // friends: the server's side of friends.js
+      friends:{
+        async state(){let r;try{r=await ask('GET','friends')}catch(e){if(e.message==='Nothing here.')return null;throw e}return json(r)},
+        async me(pub){return json(await ask('PUT','friends/me',{body:pub})).code},
+        async who(code){try{return un64(json(await ask('GET','friends/who?code='+code)).pub)}catch(e){if(e.message==='nobody')return null;throw e}},
+        async send(code,box){try{await ask('PUT','friends/mail?to='+code,{body:box});return true}catch(e){if(e.message==='nobody')return false;throw e}},
+        async withdraw(code){try{await ask('DELETE','friends/mail?to='+code)}catch(e){if(e.message!=='nobody')throw e}},
+        async drop(code){await ask('DELETE','friends/mail?from='+code)},
+        async share(owner){const o=await shareKeys({owner}),g=await C.importKey('raw',await C.sign('HMAC',k.sign,te.encode('share')),'AES-GCM',false,['encrypt']);await ask('PUT','friends/share?id='+o.id,{body:te.encode(b64(await lock(g,join(o.raw,o.rawWrite),o.id)))})},
+        async unshare(owner){await ask('DELETE','friends/share?id='+(await shareKeys({owner})).id)}},
       async backup(){try{return json(await ask('GET','backup'))}catch(e){if(e.message==='Nothing here.')return null;throw e}},
       async remove(path,rev){const r=await ask('DELETE','i/'+await nameOf(path),{base:rev});return r.changed?now(path):{ok:true,rev:json(r).rev}}};
     const now=async path=>{const g=await s.get(path);return g?{ok:false,...g}:{ok:false,rev:0,bytes:null}};
     return s;
   }
   const tidyCode=c=>c.toUpperCase().replace(/[^A-Z2-7]/g,'');
-  return{open,newWords,wrongWord,tidy};
+  return{open,newWords,wrongWord,tidy,readOf,b64,un64,lock,unlock};
 })();
