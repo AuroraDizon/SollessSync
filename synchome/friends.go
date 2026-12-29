@@ -9,7 +9,7 @@ package synchome
 // change it, and that is checked here. The server still sees only locked boxes. It does see which spaces
 // write to each other.
 //
-//	GET    friends               {"code","mail":[{"from","pub","box","at"}]}
+//	GET    friends               {"code","mail":[{"from","pub","box","at"}],"at":[addresses]}
 //	PUT    friends/me            the public key (65 bytes); gives {"code"}
 //	GET    friends/who?code=     {"pub"}
 //	PUT    friends/mail?to=      a letter; one from each sender, the newest
@@ -28,6 +28,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"net"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -150,7 +151,7 @@ func (s *Server) serveFriends(w http.ResponseWriter, r *http.Request, p *Space, 
 			mail = append(mail, l)
 		}
 		sort.Slice(mail, func(a, b int) bool { return mail[a].At < mail[b].At })
-		say(w, 200, map[string]any{"code": me.Code, "mail": mail})
+		say(w, 200, map[string]any{"code": me.Code, "mail": mail, "at": reachable(r)})
 	case "PUT me":
 		if len(b) != 65 || b[0] != 4 {
 			no(w, 400, "That isn't a key.")
@@ -230,6 +231,23 @@ func (s *Server) serveFriends(w http.ResponseWriter, r *http.Request, p *Space, 
 	default:
 		no(w, 404, "Nothing here.")
 	}
+}
+
+// reachable is where other devices can find this server, for an invitation to somebody else.
+func reachable(r *http.Request) []string {
+	out := []string{}
+	a, ok := r.Context().Value(http.LocalAddrContextKey).(net.Addr)
+	if !ok {
+		return out
+	}
+	_, port, err := net.SplitHostPort(a.String())
+	if err != nil {
+		return out
+	}
+	for _, ip := range Addresses() {
+		out = append(out, net.JoinHostPort(ip.String(), port))
+	}
+	return out
 }
 
 var errShare = errors.New("share")
