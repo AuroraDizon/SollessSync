@@ -4,7 +4,7 @@ Keeps [Neptune](https://github.com/AuroraDizon/Neptune) and [Tempest](https://gi
 
 It keeps locked data that it can't read. The key is eight secret words that only your devices know.
 
-Get it from the [newest release](https://github.com/AuroraDizon/SollessSync/releases/latest).
+Get it from the [newest release](https://github.com/AuroraDizon/Gravity/releases/latest).
 
 **On Windows:** open `Gravity.exe`. It shows its address and a server code.
 
@@ -34,4 +34,4 @@ To build it yourself, see [BUILDING.md](BUILDING.md). The word list's license is
 
 ## License
 
-[MIT](LICENSE). Its older name was Solless Sync, which the repository and the Linux command still use.
+[MIT](LICENSE). Its older name was Solless Sync, and the Linux command is still `solless-sync`.
