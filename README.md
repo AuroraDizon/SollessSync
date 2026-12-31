@@ -1,6 +1,6 @@
 # Gravity
 
-Keeps [Neptune](https://github.com/AuroraDizon/Neptune) and [Tempest](https://github.com/AuroraDizon/Tempest) the same on all your devices, through a computer at home that stays on. Made by Solless.
+Keeps [Neptune](https://github.com/AuroraDizon/Neptune) and [Tempest](https://github.com/AuroraDizon/Tempest) the same on all your devices, through a computer at home that stays on. Made by Nox Requiem.
 
 It keeps locked data that it can't read. The key is eight secret words that only your devices know.
 
